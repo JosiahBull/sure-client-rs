@@ -57,8 +57,25 @@ jobs:
         ports:
           - 6379:6379
 
-      web:
-        image: ghcr.io/josiahbull/sure:stable
+    steps:
+      - uses: actions/checkout@v4
+
+      # The old stable image is gone. These commits from we-promise/sure
+      # PRs 1150 and 1148 provide the client endpoints and test API key seed.
+      - uses: actions/checkout@v4
+        with:
+          repository: we-promise/sure
+          ref: 33f5ffe1885a8083b9ab8458b9f36ca3b6feef25
+          persist-credentials: false
+          path: .ci-sure
+      - uses: actions/checkout@v4
+        with:
+          repository: we-promise/sure
+          ref: 6a0542c89d7bfe7f420416d5a26c741e508c5624
+          persist-credentials: false
+          path: .ci-seed
+          sparse-checkout: db/seeds
+      - name: Start the Rails API against the disposable database
         env:
           POSTGRES_USER: sure_user
           POSTGRES_PASSWORD: sure_password
@@ -67,19 +84,34 @@ jobs:
           SELF_HOSTED: "true"
           RAILS_FORCE_SSL: "false"
           RAILS_ASSUME_SSL: "false"
-          DB_HOST: postgres
+          DB_HOST: 127.0.0.1
           DB_PORT: 5432
-          REDIS_URL: redis://redis:6379/1
+          REDIS_URL: redis://127.0.0.1:6379/1
           OPENAI_ACCESS_TOKEN: "DISABLED"
           SETUP_ADMIN_EMAIL: test@example.com
           SETUP_ADMIN_PASSWORD: TestPass123
           SETUP_API_KEY: df6d599619c456672fc0594df18c322874a3fa61dca71196e50dca6871c54d5a
-        ports:
-          - 3000:3000
-
-    # Setup Rust
-    steps:
-      - uses: actions/checkout@v4
+        run: |
+          cp .ci-seed/db/seeds/api_keys.rb .ci-sure/db/seeds/
+          docker build -t sure-client-test .ci-sure
+          docker run -d --name sure-test --network host \
+            -e POSTGRES_USER \
+            -e POSTGRES_PASSWORD \
+            -e POSTGRES_DB \
+            -e SECRET_KEY_BASE \
+            -e SELF_HOSTED \
+            -e RAILS_FORCE_SSL \
+            -e RAILS_ASSUME_SSL \
+            -e DB_HOST \
+            -e DB_PORT \
+            -e REDIS_URL \
+            -e OPENAI_ACCESS_TOKEN \
+            -e SETUP_ADMIN_EMAIL \
+            -e SETUP_ADMIN_PASSWORD \
+            -e SETUP_API_KEY \
+            sure-client-test
+          curl --fail --silent --show-error --retry 60 --retry-delay 2 \
+            --retry-connrefused http://127.0.0.1:3000/up
 
       - uses: dtolnay/rust-toolchain@master
         with:
