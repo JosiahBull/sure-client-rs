@@ -60,4 +60,9 @@ jobs:
 
       # Use cargo tree, and fail if openssl is present
       - name: Check openssl
-        run: cargo tree --edges no-dev --all-features | grep openssl && exit 1 || exit 0
+        # openssl-probe only locates certificate files for Rustls.
+        run: |
+          cargo tree --edges no-dev --all-features --prefix none > "$RUNNER_TEMP/dependencies"
+          if grep -E '^openssl(-sys)? ' "$RUNNER_TEMP/dependencies"; then
+            exit 1
+          fi

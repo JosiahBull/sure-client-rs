@@ -244,7 +244,6 @@ where
 #[cfg(test)]
 #[allow(clippy::unwrap_used, reason = "Test code with known-good conversions")]
 mod tests {
-    use rust_decimal::prelude::FromPrimitive as _;
     use serde::Deserialize;
 
     use super::*;
